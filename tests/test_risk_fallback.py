@@ -71,6 +71,10 @@ def test_weight_fallback_data_is_separated_by_company_id(tmp_path, monkeypatch):
     assert set(saved) == {"7", "8"}
     assert saved["7"]["formula_type"] == "weighted_average"
     assert saved["8"]["formula_type"] == "sum"
+    assert risk_service.RiskService.get_weight_settings(8) == {
+        "company_id": 8, "formula_type": "weighted_average",
+        "weight_c": 0.4, "weight_i": 0.3, "weight_a": 0.3,
+    }
 
 
 def test_runtime_weight_fallback_file_is_ignored_and_example_is_empty():

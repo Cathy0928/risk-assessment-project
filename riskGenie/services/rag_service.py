@@ -7,8 +7,10 @@ from google import genai
 
 try:
     from .supabase_client import get_supabase_client
+    from .deidentify import mask_text, company_terms
 except ImportError:
     from supabase_client import get_supabase_client
+    from deidentify import mask_text, company_terms
 
 
 # ==========================
@@ -145,8 +147,10 @@ def generate_advice(
     likelihood_score=0,
     impact_score=0,
     risk_score=0,
-    risk_level=""
+    risk_level="",
+    company_id=None,
 ):
+    extra_terms = company_terms(company_id)
     logger.info(
         "開始產生 AI 建議：%s",
         asset_name
@@ -185,6 +189,8 @@ def generate_advice(
 資產描述：{description}
 目前威脅與弱點：{threat_description}
 """
+
+    rag_query = mask_text(rag_query, extra_terms)
 
     logger.info(
         "RAG Query：%s",
@@ -478,7 +484,7 @@ CVSS、Likelihood 以及 RAG 檢索結果，
         client = _get_gemini_client()
         response = client.models.generate_content(
             model="gemini-3.1-flash-lite",
-            contents=prompt,
+            contents=mask_text(prompt, extra_terms),
             config={
                 "temperature": 0.2,
                 "max_output_tokens": 2500

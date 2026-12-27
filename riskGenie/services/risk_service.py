@@ -11,9 +11,11 @@ from datetime import datetime
 ### 支援絕對與相對引入，確保單獨執行與專案執行皆正常
 try:
     from .supabase_client import get_supabase_client
+    from .risk_formula import DEFAULT_WEIGHTS
 except ImportError:
     try:
         from services.supabase_client import get_supabase_client
+        from services.risk_formula import DEFAULT_WEIGHTS
     except ImportError:
         def get_supabase_client():
             raise RuntimeError("無法載入 supabase_client，請檢查檔案路徑。")
@@ -52,7 +54,7 @@ def validate_company_id(company_id: int) -> int:
 
 
 def normalize_formula_type(formula_type: str) -> str:
-    formula = str(formula_type or "max").strip().lower()
+    formula = str(formula_type or "weighted_average").strip().lower()
     formula = FORMULA_ALIASES.get(formula, formula)
     if formula not in VALID_FORMULA_TYPES:
         raise InvalidFormulaTypeError("Unsupported formula_type.")
@@ -76,11 +78,19 @@ class RiskService:
         company_id = validate_company_id(company_id)
         default_settings = {
             "company_id": company_id,
-            "formula_type": "max",
-            "weight_c": 0.3333,
-            "weight_i": 0.3333,
-            "weight_a": 0.3333
+            "formula_type": "weighted_average",
+            **{f"weight_{key}": value for key, value in DEFAULT_WEIGHTS.items()},
         }
+
+        def read_settings(data):
+            formula = normalize_formula_type(data.get("formula_type"))
+            if formula != "weighted_average":
+                return default_settings
+            return {
+                **default_settings,
+                **{f"weight_{key}": float(data.get(f"weight_{key}", value))
+                   for key, value in DEFAULT_WEIGHTS.items()},
+            }
 
         try:
             supabase = get_supabase_client()
@@ -88,22 +98,12 @@ class RiskService:
             
             if response.data and len(response.data) > 0:
                 data = response.data[0]
-                return {
-                    "company_id": int(data.get("company_id", company_id)),
-                    "formula_type": normalize_formula_type(data.get("formula_type", "max")),
-                    "weight_c": float(data.get("weight_c", 0.3333)),
-                    "weight_i": float(data.get("weight_i", 0.3333)),
-                    "weight_a": float(data.get("weight_a", 0.3333))
-                }
+                return read_settings(data)
             else:
                 # 主動建立一筆預設值
                 try:
                     insert_data = {
-                        "company_id": company_id,
-                        "formula_type": "max",
-                        "weight_c": 0.3333,
-                        "weight_i": 0.3333,
-                        "weight_a": 0.3333,
+                        **default_settings,
                         "created_at": datetime.utcnow().isoformat(),
                         "updated_at": datetime.utcnow().isoformat()
                     }
@@ -119,11 +119,7 @@ class RiskService:
                 fallback_data = load_fallback_settings()
                 company_key = str(company_id)
                 if company_key in fallback_data:
-                    settings = fallback_data[company_key]
-                    settings["formula_type"] = normalize_formula_type(
-                        settings.get("formula_type", "max")
-                    )
-                    return settings
+                    return read_settings(fallback_data[company_key])
             except Exception:
                 logger.exception("讀取本地權重備份檔失敗。")
             
