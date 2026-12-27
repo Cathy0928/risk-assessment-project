@@ -32,8 +32,11 @@ import pandas as pd
 from dotenv import load_dotenv
 
 # 自動載入 .env（本機存在時載入，Render 等雲端環境則直接讀取 Environment Variables）
-load_dotenv(Path(__file__).resolve().parent / ".env")
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+PROJECT_ROOT = _BASE_DIR
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+local_env = Path(__file__).resolve().parent / ".env"
+if local_env.is_file():
+    load_dotenv(local_env, override=False)
 
 val = os.getenv("SUPABASE_SECRET_KEY")
 if val:

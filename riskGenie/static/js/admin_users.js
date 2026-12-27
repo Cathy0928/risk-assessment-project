@@ -28,8 +28,36 @@
             loadPageData(true);
         });
 
+        document.getElementById("export-backup").addEventListener("click", exportBackup);
         loadPageData(false);
     });
+
+    async function exportBackup(event) {
+        var button = event.currentTarget;
+        button.disabled = true;
+        clearMessage();
+        try {
+            var response = await fetch("/api/admin/backups/export", {method: "POST"});
+            if (!response.ok || !(response.headers.get("content-type") || "").includes("application/zip")) {
+                throw new Error("無法匯出備份，請稍後再試。");
+            }
+            var disposition = response.headers.get("content-disposition") || "";
+            var filename = /filename="?([^";]+)"?/i.exec(disposition);
+            var url = URL.createObjectURL(await response.blob());
+            var link = document.createElement("a");
+            link.href = url;
+            link.download = filename ? filename[1] : "riskgenie_backup.zip";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            showMessage("備份已匯出，請查閱壓縮檔內的備份清單。", "success");
+        } catch (error) {
+            showMessage(getErrorMessage(error), "error");
+        } finally {
+            button.disabled = false;
+        }
+    }
 
     async function loadPageData(showConfirmation) {
         setLoading(true);

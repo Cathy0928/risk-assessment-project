@@ -224,7 +224,7 @@ def _validate_weight_payload(data):
 
     formula_type = data.get(
         "formula_type",
-        "max"
+        "weighted_average"
     )
 
     try:
@@ -239,9 +239,9 @@ def _validate_weight_payload(data):
         )
 
     weights = {
-        "weight_c": data.get("weight_c", 0.3333),
-        "weight_i": data.get("weight_i", 0.3333),
-        "weight_a": data.get("weight_a", 0.3333)
+        "weight_c": data.get("weight_c", risk_formula.DEFAULT_WEIGHTS["c"]),
+        "weight_i": data.get("weight_i", risk_formula.DEFAULT_WEIGHTS["i"]),
+        "weight_a": data.get("weight_a", risk_formula.DEFAULT_WEIGHTS["a"])
     }
 
     weight_c = _coerce_weight(
@@ -2079,7 +2079,8 @@ def ai_advice():
 
             risk_score=risk_score,
 
-            risk_level=risk_level
+            risk_level=risk_level,
+            company_id=company_id,
 
         )
 

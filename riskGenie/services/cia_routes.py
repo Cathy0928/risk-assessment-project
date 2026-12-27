@@ -117,7 +117,7 @@ def cia_review_generate(asset_id):
     if not asset:
         return "找不到資產", 404
 
-    result = generate_cia_suggestion(asset)
+    result = generate_cia_suggestion(asset, company_id=company_id)
 
     try:
         log_cia_run(asset=asset, result=result)

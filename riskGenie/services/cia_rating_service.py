@@ -56,6 +56,11 @@ from google import genai
 
 from evaluation.cia_attempt_logger import log_cia_attempt
 
+try:
+    from .deidentify import mask_text, company_terms
+except ImportError:
+    from deidentify import mask_text, company_terms
+
 load_dotenv()
 logger = logging.getLogger(__name__)
 
@@ -177,7 +182,7 @@ CIA_PROMPT_TEMPLATE = """你是一名企業資訊資產盤點的資安顧問。
 """
 
 
-def build_asset_context(asset: Dict[str, Any]) -> Dict[str, str]:
+def build_asset_context(asset: Dict[str, Any], extra_terms=None) -> Dict[str, str]:
     """Extract only the fields that actually exist and are populated in the
     live asset_add / asset_edit flow (see riskGenie/app.py `asset` /
     `update_data` dicts): asset_name, asset_type, data_type, description.
@@ -197,7 +202,7 @@ def build_asset_context(asset: Dict[str, Any]) -> Dict[str, str]:
         value = value.strip()
         if value in ("", "-", "無", "無資料", "None", "null"):
             return ""
-        return value
+        return mask_text(value, extra_terms)
 
     return {
         "asset_name": _clean(asset.get("asset_name")) or "未提供",
@@ -207,8 +212,8 @@ def build_asset_context(asset: Dict[str, Any]) -> Dict[str, str]:
     }
 
 
-def build_cia_prompt(asset: Dict[str, Any]) -> str:
-    context = build_asset_context(asset)
+def build_cia_prompt(asset: Dict[str, Any], extra_terms=None) -> str:
+    context = build_asset_context(asset, extra_terms)
     return CIA_PROMPT_TEMPLATE.format(**context)
 
 
@@ -477,6 +482,7 @@ class CiaSuggestionResult:
 def generate_cia_suggestion(
     asset: Dict[str, Any],
     *,
+    company_id=None,
     experiment_id: Optional[str] = None,
     run_number: int = 1,
     wait_fn: Callable[[float], None] = time.sleep,
@@ -502,7 +508,15 @@ def generate_cia_suggestion(
             latency_ms=0.0,
         )
 
-    prompt = build_cia_prompt(asset)
+    try:
+        prompt = build_cia_prompt(asset, company_terms(company_id))
+    except Exception:
+        logger.exception("Unable to prepare de-identified CIA context.")
+        return CiaSuggestionResult(
+            success=False, data=None, parse_success=False,
+            validation_success=False, retry_count=0,
+            error_type="DEIDENTIFICATION_FAILED", latency_ms=0.0,
+        )
     start = time.perf_counter()
 
     retry_count = 0

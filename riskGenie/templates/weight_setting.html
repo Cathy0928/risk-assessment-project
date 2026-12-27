@@ -7,7 +7,7 @@
 
 {% block content %}
 
-{% call page_header("風險計算設定", "選擇資產風險分數的計算方法，加權平均法可另外調整 C・I・A 權重。") %}{% endcall %}
+{% call page_header("風險計算設定", "設定 CIA 加權平均法的 C・I・A 權重。") %}{% endcall %}
 
 {% if error %}
 <div class="alert-stack">
@@ -24,35 +24,11 @@
         <div class="panel">
             <div class="panel__body">
                 <div class="option-card-list" id="methodList" role="radiogroup" aria-label="風險計算方法">
-                    <button type="button" class="method-btn option-card active" data-type="max" role="radio" aria-checked="true">
-                        <span class="option-card__radio" aria-hidden="true"></span>
-                        <span class="option-card__body">
-                            <span class="option-card__title">最大值</span>
-                            <span class="option-card__desc">Risk = MAX(C, I, A) × CVSS</span>
-                        </span>
-                    </button>
-
-                    <button type="button" class="method-btn option-card" data-type="sum" role="radio" aria-checked="false">
-                        <span class="option-card__radio" aria-hidden="true"></span>
-                        <span class="option-card__body">
-                            <span class="option-card__title">總合法</span>
-                            <span class="option-card__desc">Risk = (C + I + A) × CVSS</span>
-                        </span>
-                    </button>
-
-                    <button type="button" class="method-btn option-card" data-type="avg" role="radio" aria-checked="false">
-                        <span class="option-card__radio" aria-hidden="true"></span>
-                        <span class="option-card__body">
-                            <span class="option-card__title">平均法</span>
-                            <span class="option-card__desc">Risk = ((C + I + A) / 3) × CVSS</span>
-                        </span>
-                    </button>
-
-                    <button type="button" class="method-btn option-card" data-type="weighted_average" role="radio" aria-checked="false">
+                    <button type="button" class="method-btn option-card active" data-type="weighted_average" role="radio" aria-checked="true">
                         <span class="option-card__radio" aria-hidden="true"></span>
                         <span class="option-card__body">
                             <span class="option-card__title">加權平均法</span>
-                            <span class="option-card__desc">Risk = (W_C×C + W_I×I + W_A×A) × CVSS，權重可於下方調整</span>
+                            <span class="option-card__desc">Risk = CIA 加權衝擊值 × 資產分級乘數 × 威脅乘數</span>
                         </span>
                     </button>
                 </div>
@@ -63,25 +39,25 @@
     <div class="section">
         <div class="section__header">
             <h2 class="section__title">CIA 權重</h2>
-            <span class="section__hint" id="weightHint">僅加權平均法使用</span>
+            <span class="section__hint" id="weightHint">目前方法會使用以下權重</span>
         </div>
-        <div class="panel is-conditional" id="weightedInputs">
+        <div class="panel is-conditional is-emphasized" id="weightedInputs">
             <div class="panel__body">
                 <div class="form-grid">
                     <div class="field">
                         <label class="label" for="weight_c">C（機密性）</label>
-                        <input class="input" type="number" step="0.01" min="0" max="100"
-                               id="weight_c" name="weight_c" value="0.3333">
+                        <input class="input" type="number" required step="0.01" min="0" max="100"
+                               id="weight_c" name="weight_c" value="0.4">
                     </div>
                     <div class="field">
                         <label class="label" for="weight_i">I（完整性）</label>
-                        <input class="input" type="number" step="0.01" min="0" max="100"
-                               id="weight_i" name="weight_i" value="0.3333">
+                        <input class="input" type="number" required step="0.01" min="0" max="100"
+                               id="weight_i" name="weight_i" value="0.3">
                     </div>
                     <div class="field">
                         <label class="label" for="weight_a">A（可用性）</label>
-                        <input class="input" type="number" step="0.01" min="0" max="100"
-                               id="weight_a" name="weight_a" value="0.3333">
+                        <input class="input" type="number" required step="0.01" min="0" max="100"
+                               id="weight_a" name="weight_a" value="0.3">
                     </div>
                 </div>
                 <p class="help" style="margin-top: var(--sp-3);">加權平均法的 C、I、A 權重總和須為 1.0（或以 0～100 的百分比輸入，系統會自動換算）。</p>
@@ -100,10 +76,7 @@
 {% block scripts %}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    let currentFormula = "max";
-    const buttons = document.querySelectorAll(".method-btn");
-    const weightedInputs = document.getElementById("weightedInputs");
-    const weightHint = document.getElementById("weightHint");
+    const currentFormula = "weighted_average";
     const inputC = document.getElementById("weight_c");
     const inputI = document.getElementById("weight_i");
     const inputA = document.getElementById("weight_a");
@@ -113,8 +86,6 @@ document.addEventListener("DOMContentLoaded", function () {
         .then(res => res.json())
         .then(data => {
             if (data && data.formula_type) {
-                currentFormula = data.formula_type;
-                setActiveButton(currentFormula);
 
                 if (data.weight_c !== undefined) inputC.value = data.weight_c;
                 if (data.weight_i !== undefined) inputI.value = data.weight_i;
@@ -123,42 +94,15 @@ document.addEventListener("DOMContentLoaded", function () {
         })
         .catch(err => console.error("讀取權重設定失敗:", err));
 
-    // 2. 切換公式按鈕效果與狀態紀錄
-    buttons.forEach(btn => {
-        btn.addEventListener("click", function () {
-            currentFormula = this.getAttribute("data-type");
-            setActiveButton(currentFormula);
-        });
-    });
-
-    function setActiveButton(formulaType) {
-        buttons.forEach(b => {
-            const selected = b.getAttribute("data-type") === formulaType;
-            b.classList.toggle("active", selected);
-            b.setAttribute("aria-checked", selected ? "true" : "false");
-        });
-
-        const isWeighted = formulaType === "weighted_average";
-        weightedInputs.classList.toggle("is-emphasized", isWeighted);
-        weightHint.textContent = isWeighted
-            ? "目前方法會使用以下權重"
-            : "僅加權平均法使用";
-
-        // 保持所有輸入框皆可修改與編輯
-        inputC.disabled = false;
-        inputI.disabled = false;
-        inputA.disabled = false;
-    }
-
     // 3. 表單 Ajax 提交
     document.getElementById("weightForm").addEventListener("submit", function (e) {
         e.preventDefault();
 
         const payload = {
             formula_type: currentFormula,
-            weight_c: parseFloat(inputC.value) || 0.3333,
-            weight_i: parseFloat(inputI.value) || 0.3333,
-            weight_a: parseFloat(inputA.value) || 0.3333
+            weight_c: Number(inputC.value),
+            weight_i: Number(inputI.value),
+            weight_a: Number(inputA.value)
         };
 
         fetch("/api/weight-settings", {
